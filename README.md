@@ -1,16 +1,23 @@
 # pipecat-rumik
 
-Rumik text-to-speech services for Pipecat.
+Text-to-speech service implementations for
+[Pipecat](https://github.com/pipecat-ai/pipecat) using Rumik's TTS APIs.
 
-The package exposes both Rumik TTS paths:
+## Overview
+
+`pipecat-rumik` provides two Pipecat TTS services:
+
+- `RumikTTSService` for WebSocket-based synthesis in interactive voice
+  pipelines.
+- `RumikHttpTTSService` for HTTP request/response synthesis.
+
+The package follows Pipecat's service conventions: constructor-level provider
+configuration, runtime-configurable `Settings`, raw PCM audio frames, metrics,
+and standard service connection events.
 
 ```python
 from pipecat_rumik import RumikHttpTTSService, RumikTTSService, RumikTTSSettings
 ```
-
-It follows Pipecat's provider conventions from Deepgram, Sarvam, and
-ElevenLabs, while supporting interruption behavior for interactive voice
-pipelines.
 
 ## Installation
 
@@ -18,22 +25,22 @@ pipelines.
 pip install pipecat-rumik
 ```
 
-For local development from this repository:
+For local development:
 
 ```bash
-env PYTHONPATH=src python examples/smoke_rumik_ws.py
+uv sync --extra dev
 ```
 
-## Environment
+## Prerequisites
 
-Required:
+Before using either service, configure access to the Rumik gateway:
 
 ```bash
 export RUMIK_API_KEY=...
 export RUMIK_GATEWAY_URL=...
 ```
 
-Optional smoke-test variables:
+Optional environment variables used by the smoke-test examples:
 
 ```bash
 export RUMIK_MODEL=muga
@@ -44,14 +51,68 @@ export RUMIK_TOPK=40
 export RUMIK_MAX_NEW_TOKENS=2048
 ```
 
-## WebSocket TTS
+## Service Selection
 
-`RumikTTSService` uses the persistent WebSocket API:
+| Service | Transport | Recommended Use |
+| --- | --- | --- |
+| `RumikTTSService` | WebSocket | Interactive Pipecat voice agents that need interruption-aware TTS. |
+| `RumikHttpTTSService` | HTTP | Simpler synthesis flows where a request/response API is preferred. |
 
-1. `POST /v1/tts/ws-connect`
-2. Connect to the returned `ws_url` with the minted token
-3. Send `{"text": "...", "speaker_id": 0}`
-4. Receive raw PCM chunks plus JSON control frames
+Use the WebSocket service for conversational applications. Use the HTTP service
+for batch-style synthesis or integration tests that do not need a persistent TTS
+connection.
+
+## Configuration
+
+### RumikTTSService
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `api_key` | `str` | yes | Rumik API key. |
+| `gateway_url` | `str` | yes | Rumik gateway base URL. |
+| `settings` | `RumikTTSService.Settings \| None` | no | Runtime-configurable TTS settings. |
+| `sample_rate` | `int \| None` | no | Output sample rate. Rumik currently emits 24 kHz PCM. |
+| `full_response_aggregation` | `bool` | no | Buffer a complete LLM response before sending it to Rumik. Defaults to `True`. |
+
+### RumikHttpTTSService
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `api_key` | `str` | yes | Rumik API key. |
+| `gateway_url` | `str` | yes | Rumik gateway base URL. |
+| `aiohttp_session` | `aiohttp.ClientSession` | yes | Caller-owned HTTP session. |
+| `settings` | `RumikHttpTTSService.Settings \| None` | no | Runtime-configurable TTS settings. |
+| `sample_rate` | `int \| None` | no | Output sample rate. Rumik currently emits 24 kHz PCM. |
+
+## Settings
+
+Both services use Pipecat's service settings pattern:
+
+```python
+settings=RumikTTSService.Settings(...)
+settings=RumikHttpTTSService.Settings(...)
+```
+
+`RumikTTSService.Settings` and `RumikHttpTTSService.Settings` are aliases of
+`RumikTTSSettings`.
+
+| Setting | Type | Default | Used By | Description |
+| --- | --- | --- | --- | --- |
+| `model` | `str \| None` | `"muga"` | HTTP, WS | Rumik model identifier. |
+| `voice` | `str \| None` | `None` | inherited | Reserved for Pipecat provider compatibility. |
+| `language` | `Language \| str \| None` | `None` | inherited | Reserved for Pipecat provider compatibility. |
+| `speaker_id` | `int` | `0` | WS | Rumik WebSocket speaker ID. |
+| `description` | `str \| None` | `"neutral"` | HTTP | Voice/style description. |
+| `temperature` | `float \| None` | `0.6` | HTTP | Sampling temperature. |
+| `topk` | `int \| None` | `40` | HTTP | Top-k sampling. |
+| `max_new_tokens` | `int \| None` | `2048` | HTTP | Maximum generated audio tokens. |
+
+Runtime updates use Pipecat's `TTSUpdateSettingsFrame` with
+`RumikTTSSettings`.
+
+## Usage
+
+### WebSocket Service
 
 ```python
 import os
@@ -68,9 +129,9 @@ tts = RumikTTSService(
 )
 ```
 
-By default, the WebSocket service uses full-response aggregation. This avoids
-per-sentence TTFB gaps for Rumik's current API. Disable it when you prefer
-Pipecat's normal sentence aggregation:
+By default, `RumikTTSService` uses full-response aggregation. This sends one
+complete assistant response to Rumik instead of creating a separate TTS request
+for every sentence.
 
 ```python
 tts = RumikTTSService(
@@ -80,10 +141,7 @@ tts = RumikTTSService(
 )
 ```
 
-## HTTP TTS
-
-`RumikHttpTTSService` uses `POST /v1/tts`, parses the returned WAV container,
-and emits raw PCM frames for Pipecat.
+### HTTP Service
 
 ```python
 import os
@@ -107,57 +165,68 @@ async with aiohttp.ClientSession() as session:
     )
 ```
 
-## Settings
+The HTTP service uses the caller-owned `aiohttp.ClientSession`. Create and close
+the session in your application code.
 
-Both services use `RumikTTSSettings` through Pipecat's `Settings` pattern:
+## Notes
+
+- **WebSocket vs HTTP**: The WebSocket service is intended for interactive
+  Pipecat conversations. The HTTP service is useful for simpler batch-style
+  synthesis.
+- **Request lifecycle**: The WebSocket service keeps one active synthesis
+  request per connection so audio chunks are routed deterministically to the
+  active Pipecat audio context.
+- **Interruption handling**: On interruption, the WebSocket service closes the
+  active socket and opens a fresh session before accepting the next synthesis
+  request.
+- **Audio format**: Rumik currently emits 24 kHz, mono, signed 16-bit PCM. The
+  services validate provider responses against this audio contract before
+  emitting Pipecat audio frames.
+- **HTTP response handling**: The HTTP service validates the WAV response,
+  removes the WAV container, and emits raw PCM frames.
+
+## Event Handlers
+
+`RumikTTSService` supports Pipecat's standard service connection events:
+
+| Event | Description |
+| --- | --- |
+| `on_connected` | Connected to the Rumik WebSocket service. |
+| `on_disconnected` | Disconnected from the Rumik WebSocket service. |
+| `on_connection_error` | WebSocket connection error occurred. |
 
 ```python
-settings=RumikTTSService.Settings(...)
-settings=RumikHttpTTSService.Settings(...)
+@tts.event_handler("on_connected")
+async def on_connected(service):
+    print("Connected to Rumik")
 ```
 
-| Setting | Type | Default | Used By | Description |
-| --- | --- | --- | --- | --- |
-| `model` | `str \| None` | `"muga"` | HTTP, WS | Rumik model identifier. |
-| `voice` | `str \| None` | `None` | inherited | Reserved for Pipecat provider compatibility. |
-| `language` | `Language \| str \| None` | `None` | inherited | Reserved for Pipecat provider compatibility. |
-| `speaker_id` | `int` | `0` | WS | Rumik WebSocket speaker ID. |
-| `description` | `str \| None` | `"neutral"` | HTTP | Voice/style description. |
-| `temperature` | `float \| None` | `0.6` | HTTP | Sampling temperature. |
-| `topk` | `int \| None` | `40` | HTTP | Top-k sampling. |
-| `max_new_tokens` | `int \| None` | `2048` | HTTP | Maximum generated audio tokens. |
+## Examples
 
-Runtime updates use Pipecat's `TTSUpdateSettingsFrame` with
-`RumikTTSSettings`.
+The repository includes manual smoke tests:
 
-## Audio Format
+```bash
+env PYTHONPATH=src uv run python examples/smoke_rumik_http.py
+env PYTHONPATH=src uv run python examples/smoke_rumik_ws.py
+env PYTHONPATH=src uv run python examples/smoke_rumik_ws_suite.py
+```
 
-Rumik currently returns 24 kHz, mono, signed 16-bit PCM.
-
-Both constructors accept `sample_rate=24000` for Pipecat API compatibility.
-Other sample rates are rejected because the provider currently does not return
-resampled audio.
-
-## WebSocket Limitations
-
-Rumik's WebSocket protocol does not currently echo a per-message Pipecat
-`context_id`. For correctness, `RumikTTSService` sends only one synthesis
-request at a time on a connection.
-
-When Pipecat interrupts playback, the service closes and reconnects the
-WebSocket before allowing the next request. This prevents stale chunks from the
-interrupted request from being attached to the next audio context.
+The smoke tests require real Rumik credentials. Unit tests do not.
 
 ## Testing
 
-See [TESTING.md](TESTING.md) for the full pre-PyPI checklist:
+Offline checks:
 
-- mocked unit tests
-- live HTTP smoke test
-- live WebSocket smoke test
-- WebSocket sequential/concurrent/reconnect suite
-- interactive conversation test
-- package build and clean-room install checks
+```bash
+uv run --locked pytest -q
+uv run --locked ruff check src tests examples scripts
+uv run --locked python -m compileall -q src tests examples scripts
+uv build
+uv run --with twine twine check dist/*
+```
+
+See [TESTING.md](TESTING.md) for the full test checklist and
+[RELEASE.md](RELEASE.md) for TestPyPI/PyPI release steps.
 
 ## License
 
