@@ -154,6 +154,7 @@ Build artifacts:
 
 ```bash
 uv build
+uv run --with twine twine check dist/*
 ```
 
 If `uv` is not available, use Python's build module in an environment that has
@@ -198,6 +199,8 @@ python3 -m venv /tmp/pipecat-rumik-venv
 
 The final unit-test command intentionally runs without `PYTHONPATH=src`, so it
 tests the installed wheel rather than the editable source tree.
+
+See [RELEASE.md](RELEASE.md) for TestPyPI and PyPI publishing commands.
 
 ## PyPI Blockers
 

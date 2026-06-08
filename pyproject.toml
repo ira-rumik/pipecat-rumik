@@ -53,6 +53,7 @@ include = [
     "/.env.example",
     "/LICENSE",
     "/README.md",
+    "/RELEASE.md",
     "/TESTING.md",
     "/examples",
     "/pyproject.toml",
