@@ -168,8 +168,8 @@ python -m build
 Inspect artifact contents:
 
 ```bash
-tar -tzf dist/pipecat_rumik-0.1.0.tar.gz | sort
-python -m zipfile -l dist/pipecat_rumik-0.1.0-py3-none-any.whl
+tar -tzf dist/*.tar.gz | sort
+python -m zipfile -l dist/*.whl
 ```
 
 Expected result:
@@ -181,7 +181,7 @@ Expected result:
 Install-test the wheel in an environment with Pipecat dependencies available:
 
 ```bash
-python -m pip install --force-reinstall --no-deps dist/pipecat_rumik-0.1.0-py3-none-any.whl
+python -m pip install --force-reinstall --no-deps dist/*.whl
 python -c "from pipecat_rumik import RumikTTSService, RumikHttpTTSService, RumikTTSSettings; print('ok')"
 ```
 
@@ -191,7 +191,7 @@ with dependencies. This may require internet access:
 ```bash
 python3 -m venv /tmp/pipecat-rumik-venv
 /tmp/pipecat-rumik-venv/bin/python -m pip install --upgrade pip
-/tmp/pipecat-rumik-venv/bin/python -m pip install dist/pipecat_rumik-0.1.0-py3-none-any.whl
+/tmp/pipecat-rumik-venv/bin/python -m pip install dist/*.whl
 /tmp/pipecat-rumik-venv/bin/python -c "from pipecat_rumik import RumikTTSService; print(RumikTTSService.__name__)"
 /tmp/pipecat-rumik-venv/bin/python -m pip check
 /tmp/pipecat-rumik-venv/bin/python -m unittest discover -s tests
