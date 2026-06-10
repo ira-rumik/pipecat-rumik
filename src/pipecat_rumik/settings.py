@@ -11,8 +11,10 @@ from pipecat.services.settings import NOT_GIVEN, TTSSettings, _NotGiven
 class RumikTTSSettings(TTSSettings):
     """Settings for Rumik text-to-speech services."""
 
-    speaker_id: int | _NotGiven = field(default_factory=lambda: NOT_GIVEN)
     description: str | None | _NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    f0_up_key: int | None | _NotGiven = field(default_factory=lambda: NOT_GIVEN)
     temperature: float | None | _NotGiven = field(default_factory=lambda: NOT_GIVEN)
-    topk: int | None | _NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    top_p: float | None | _NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    top_k: int | None | _NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    repetition_penalty: float | None | _NotGiven = field(default_factory=lambda: NOT_GIVEN)
     max_new_tokens: int | None | _NotGiven = field(default_factory=lambda: NOT_GIVEN)

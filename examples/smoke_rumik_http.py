@@ -28,6 +28,16 @@ def _require_env(name: str) -> str:
     return value
 
 
+def _optional_int_env(name: str) -> int | None:
+    value = os.getenv(name)
+    return int(value) if value else None
+
+
+def _optional_float_env(name: str) -> float | None:
+    value = os.getenv(name)
+    return float(value) if value else None
+
+
 def _load_dotenv(path: Path):
     if not path.exists():
         return
@@ -67,10 +77,14 @@ async def main():
             aiohttp_session=session,
             settings=RumikTTSSettings(
                 model=os.getenv("RUMIK_MODEL", "muga"),
-                description=os.getenv("RUMIK_DESCRIPTION", "neutral"),
-                temperature=float(os.getenv("RUMIK_TEMPERATURE", "0.6")),
-                topk=int(os.getenv("RUMIK_TOPK", "40")),
-                max_new_tokens=int(os.getenv("RUMIK_MAX_NEW_TOKENS", "2048")),
+                voice=os.getenv("RUMIK_SPEAKER") or None,
+                description=os.getenv("RUMIK_DESCRIPTION") or None,
+                f0_up_key=_optional_int_env("RUMIK_F0_UP_KEY"),
+                temperature=_optional_float_env("RUMIK_TEMPERATURE"),
+                top_p=_optional_float_env("RUMIK_TOP_P"),
+                top_k=_optional_int_env("RUMIK_TOP_K"),
+                repetition_penalty=_optional_float_env("RUMIK_REPETITION_PENALTY"),
+                max_new_tokens=_optional_int_env("RUMIK_MAX_NEW_TOKENS"),
             ),
         )
 

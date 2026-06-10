@@ -1,4 +1,18 @@
-"""Rumik text-to-speech services for Pipecat."""
+"""Rumik text-to-speech services for Pipecat.
+
+This module provides two Rumik TTS services:
+
+- ``RumikTTSService`` for WebSocket streaming synthesis in interactive voice
+  agents.
+- ``RumikHttpTTSService`` for HTTP request/response synthesis.
+
+Rumik returns 24 kHz, mono, signed 16-bit PCM audio. HTTP responses arrive as
+WAV and are converted to raw PCM frames for Pipecat; WebSocket responses arrive
+as raw PCM binary chunks. ``voice`` is sent to Rumik as ``speaker`` for preset
+voices, and expressive voice controls include ``description``, ``f0_up_key``,
+``temperature``, ``top_p``, ``top_k``, ``repetition_penalty``, and
+``max_new_tokens``.
+"""
 
 from __future__ import annotations
 
@@ -24,7 +38,7 @@ from pipecat.frames.frames import (
     TTSAudioRawFrame,
     TTSStoppedFrame,
 )
-from pipecat.services.settings import TTSSettings
+from pipecat.services.settings import NOT_GIVEN, TTSSettings
 from pipecat.services.tts_service import InterruptibleTTSService, TTSService
 from pipecat.utils.text.base_text_aggregator import (
     Aggregation,
@@ -46,10 +60,6 @@ except ModuleNotFoundError as e:
 
 RUMIK_SAMPLE_RATE = 24000
 RUMIK_DEFAULT_MODEL = "muga"
-RUMIK_DEFAULT_DESCRIPTION = "neutral"
-RUMIK_DEFAULT_TEMPERATURE = 0.6
-RUMIK_DEFAULT_TOPK = 40
-RUMIK_DEFAULT_MAX_NEW_TOKENS = 2048
 
 
 def _validate_sample_rate(sample_rate: int | None) -> int:
@@ -61,6 +71,61 @@ def _validate_sample_rate(sample_rate: int | None) -> int:
             f"sample_rate must be {RUMIK_SAMPLE_RATE}."
         )
     return sample_rate
+
+
+def _settings_value(value):
+    return None if value is NOT_GIVEN else value
+
+
+def _default_settings() -> RumikTTSSettings:
+    return RumikTTSSettings(
+        model=RUMIK_DEFAULT_MODEL,
+        voice=None,
+        language=None,
+        description=None,
+        f0_up_key=None,
+        temperature=None,
+        top_p=None,
+        top_k=None,
+        repetition_penalty=None,
+        max_new_tokens=None,
+    )
+
+
+def _build_synthesis_payload(
+    settings: RumikTTSSettings, text: str, *, include_model: bool = True
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {"text": text}
+
+    model = _settings_value(settings.model) or RUMIK_DEFAULT_MODEL
+    voice = _settings_value(settings.voice)
+    description = _settings_value(settings.description)
+    f0_up_key = _settings_value(settings.f0_up_key)
+    temperature = _settings_value(settings.temperature)
+    top_p = _settings_value(settings.top_p)
+    top_k = _settings_value(settings.top_k)
+    repetition_penalty = _settings_value(settings.repetition_penalty)
+    max_new_tokens = _settings_value(settings.max_new_tokens)
+
+    if include_model:
+        payload["model"] = model
+    if description is not None:
+        payload["description"] = description
+    if voice is not None:
+        payload["speaker"] = voice
+    if f0_up_key is not None:
+        payload["f0_up_key"] = f0_up_key
+    if temperature is not None:
+        payload["temperature"] = temperature
+    if top_p is not None:
+        payload["top_p"] = top_p
+    if top_k is not None:
+        payload["top_k"] = top_k
+    if repetition_penalty is not None:
+        payload["repetition_penalty"] = repetition_penalty
+    if max_new_tokens is not None:
+        payload["max_new_tokens"] = max_new_tokens
+    return payload
 
 
 class _FullResponseTextAggregator(BaseTextAggregator):
@@ -126,16 +191,7 @@ class RumikTTSService(InterruptibleTTSService):
             **kwargs: Additional arguments passed to Pipecat's TTS base class.
         """
 
-        default_settings = self.Settings(
-            model=RUMIK_DEFAULT_MODEL,
-            voice=None,
-            language=None,
-            speaker_id=0,
-            description=RUMIK_DEFAULT_DESCRIPTION,
-            temperature=RUMIK_DEFAULT_TEMPERATURE,
-            topk=RUMIK_DEFAULT_TOPK,
-            max_new_tokens=RUMIK_DEFAULT_MAX_NEW_TOKENS,
-        )
+        default_settings = _default_settings()
         if settings is not None:
             default_settings.apply_update(settings)
 
@@ -264,7 +320,10 @@ class RumikTTSService(InterruptibleTTSService):
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(
                 mint_url,
-                json={"text": "init", "model": self._settings.model or RUMIK_DEFAULT_MODEL},
+                json={
+                    "text": "init",
+                    "model": _settings_value(self._settings.model) or RUMIK_DEFAULT_MODEL,
+                },
                 headers={
                     "Authorization": f"Bearer {self._api_key}",
                     "Content-Type": "application/json",
@@ -340,9 +399,14 @@ class RumikTTSService(InterruptibleTTSService):
                 if message_type == "queued":
                     logger.debug(f"{self}: Rumik queued depth={data.get('queue_depth')}")
                 elif message_type == "done":
+                    audio_duration = data.get("audio_duration")
+                    audio_duration_log = (
+                        f"{audio_duration}s" if audio_duration is not None else "unknown"
+                    )
+                    rtf_log = data.get("rtf")
+                    rtf_log = rtf_log if rtf_log is not None else "unknown"
                     logger.debug(
-                        f"{self}: Rumik done audio={data.get('audio_duration')}s "
-                        f"rtf={data.get('rtf')}"
+                        f"{self}: Rumik done audio={audio_duration_log} rtf={rtf_log}"
                     )
                     await self._finish_active_context()
                 elif message_type == "timeout":
@@ -352,6 +416,8 @@ class RumikTTSService(InterruptibleTTSService):
                     break
                 elif message_type == "error" or data.get("error"):
                     await self._finish_active_context(error_msg=f"Rumik TTS error: {data}")
+                    await self._disconnect_websocket()
+                    break
                 else:
                     logger.debug(f"{self}: unknown Rumik message: {data}")
         except asyncio.CancelledError:
@@ -407,7 +473,7 @@ class RumikTTSService(InterruptibleTTSService):
                 await self._connect()
 
             await self._get_websocket().send(
-                json.dumps({"text": text, "speaker_id": self._settings.speaker_id})
+                json.dumps(_build_synthesis_payload(self._settings, text, include_model=False))
             )
             await self.start_tts_usage_metrics(text)
             yield None
@@ -447,16 +513,7 @@ class RumikHttpTTSService(TTSService):
             **kwargs: Additional arguments passed to Pipecat's TTS base class.
         """
 
-        default_settings = self.Settings(
-            model=RUMIK_DEFAULT_MODEL,
-            voice=None,
-            language=None,
-            speaker_id=0,
-            description=RUMIK_DEFAULT_DESCRIPTION,
-            temperature=RUMIK_DEFAULT_TEMPERATURE,
-            topk=RUMIK_DEFAULT_TOPK,
-            max_new_tokens=RUMIK_DEFAULT_MAX_NEW_TOKENS,
-        )
+        default_settings = _default_settings()
         if settings is not None:
             default_settings.apply_update(settings)
 
@@ -478,19 +535,7 @@ class RumikHttpTTSService(TTSService):
         return True
 
     def _payload(self, text: str) -> dict[str, Any]:
-        payload = {
-            "text": text,
-            "model": self._settings.model or RUMIK_DEFAULT_MODEL,
-        }
-        if self._settings.description is not None:
-            payload["description"] = self._settings.description
-        if self._settings.temperature is not None:
-            payload["temperature"] = self._settings.temperature
-        if self._settings.topk is not None:
-            payload["topk"] = self._settings.topk
-        if self._settings.max_new_tokens is not None:
-            payload["max_new_tokens"] = self._settings.max_new_tokens
-        return payload
+        return _build_synthesis_payload(self._settings, text, include_model=True)
 
     @staticmethod
     def _wav_to_pcm(wav_audio: bytes) -> tuple[bytes, int, int]:

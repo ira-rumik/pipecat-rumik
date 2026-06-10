@@ -1,7 +1,7 @@
 # pipecat-rumik
 
 Text-to-speech service implementations for
-[Pipecat](https://github.com/pipecat-ai/pipecat) using Rumik's TTS APIs.
+[Pipecat](https://github.com/pipecat-ai/pipecat) using Rumik AI's TTS APIs.
 
 ## Overview
 
@@ -19,37 +19,103 @@ and standard service connection events.
 from pipecat_rumik import RumikHttpTTSService, RumikTTSService, RumikTTSSettings
 ```
 
+## Compatibility and Maintenance
+
+This package is maintained by Rumik AI. The current implementation is tested
+with Pipecat `1.3.0` and supports Pipecat `>=1.0.0,<2`.
+
 ## Installation
 
 ```bash
 pip install pipecat-rumik
 ```
 
+To run the included voice pipeline examples, install the examples extra:
+
+```bash
+pip install "pipecat-rumik[examples]"
+```
+
 For local development:
 
 ```bash
-uv sync --extra dev
+uv sync --extra dev --extra examples
+```
+
+## Quick Start
+
+```python
+import os
+
+from pipecat_rumik import RumikTTSService
+
+tts = RumikTTSService(
+    api_key=os.environ["RUMIK_API_KEY"],
+    gateway_url=os.environ["RUMIK_GATEWAY_URL"],
+    settings=RumikTTSService.Settings(
+        model="muga",
+    ),
+)
+```
+
+For Mulberry expressive voices:
+
+```python
+import os
+
+from pipecat_rumik import RumikTTSService
+
+tts = RumikTTSService(
+    api_key=os.environ["RUMIK_API_KEY"],
+    gateway_url=os.environ["RUMIK_GATEWAY_URL"],
+    settings=RumikTTSService.Settings(
+        model="mulberry",
+        voice="speaker_1",
+        description=(
+            "warm expressive Indian woman with clear Hinglish diction, natural "
+            "pauses, gentle energy, and a friendly conversational delivery"
+        ),
+        f0_up_key=3,
+    ),
+)
 ```
 
 ## Prerequisites
 
-Before using either service, configure access to the Rumik gateway:
+Before using either service, configure access to the Rumik AI gateway:
 
 ```bash
 export RUMIK_API_KEY=...
 export RUMIK_GATEWAY_URL=...
 ```
 
+Create API keys from the [Rumik AI dashboard](https://playground.rumik.ai/).
+Use the gateway URL provided for your Rumik AI deployment.
+
+The full Pipecat voice pipeline examples also require:
+
+```bash
+export DEEPGRAM_API_KEY=...
+export OPENAI_API_KEY=...
+```
+
 Optional environment variables used by the smoke-test examples:
 
 ```bash
 export RUMIK_MODEL=muga
-export RUMIK_SPEAKER_ID=0
-export RUMIK_DESCRIPTION=neutral
-export RUMIK_TEMPERATURE=0.6
-export RUMIK_TOPK=40
-export RUMIK_MAX_NEW_TOKENS=2048
+export RUMIK_SPEAKER=
+export RUMIK_DESCRIPTION=
+export RUMIK_F0_UP_KEY=
+export RUMIK_TEMPERATURE=
+export RUMIK_TOP_P=
+export RUMIK_TOP_K=
+export RUMIK_REPETITION_PENALTY=
+export RUMIK_MAX_NEW_TOKENS=
 ```
+
+Leave optional values empty to use Rumik's API defaults. Set `RUMIK_MODEL=mulberry`
+with `RUMIK_SPEAKER`, `RUMIK_DESCRIPTION`, or `RUMIK_F0_UP_KEY` when testing
+expressive voices.
 
 ## Service Selection
 
@@ -68,8 +134,8 @@ connection.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `api_key` | `str` | yes | Rumik API key. |
-| `gateway_url` | `str` | yes | Rumik gateway base URL. |
+| `api_key` | `str` | yes | Rumik AI API key. |
+| `gateway_url` | `str` | yes | Rumik AI gateway base URL. |
 | `settings` | `RumikTTSService.Settings \| None` | no | Runtime-configurable TTS settings. |
 | `sample_rate` | `int \| None` | no | Output sample rate. Rumik currently emits 24 kHz PCM. |
 | `full_response_aggregation` | `bool` | no | Buffer a complete LLM response before sending it to Rumik. Defaults to `True`. |
@@ -78,8 +144,8 @@ connection.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `api_key` | `str` | yes | Rumik API key. |
-| `gateway_url` | `str` | yes | Rumik gateway base URL. |
+| `api_key` | `str` | yes | Rumik AI API key. |
+| `gateway_url` | `str` | yes | Rumik AI gateway base URL. |
 | `aiohttp_session` | `aiohttp.ClientSession` | yes | Caller-owned HTTP session. |
 | `settings` | `RumikHttpTTSService.Settings \| None` | no | Runtime-configurable TTS settings. |
 | `sample_rate` | `int \| None` | no | Output sample rate. Rumik currently emits 24 kHz PCM. |
@@ -99,13 +165,15 @@ settings=RumikHttpTTSService.Settings(...)
 | Setting | Type | Default | Used By | Description |
 | --- | --- | --- | --- | --- |
 | `model` | `str \| None` | `"muga"` | HTTP, WS | Rumik model identifier. |
-| `voice` | `str \| None` | `None` | inherited | Reserved for Pipecat provider compatibility. |
+| `voice` | `str \| None` | `None` | HTTP, WS | Preset speaker voice. Sent to Rumik as `speaker`. |
 | `language` | `Language \| str \| None` | `None` | inherited | Reserved for Pipecat provider compatibility. |
-| `speaker_id` | `int` | `0` | WS | Rumik WebSocket speaker ID. |
-| `description` | `str \| None` | `"neutral"` | HTTP | Voice/style description. |
-| `temperature` | `float \| None` | `0.6` | HTTP | Sampling temperature. |
-| `topk` | `int \| None` | `40` | HTTP | Top-k sampling. |
-| `max_new_tokens` | `int \| None` | `2048` | HTTP | Maximum generated audio tokens. |
+| `description` | `str \| None` | `None` | HTTP, WS | Natural-language voice/style description for expressive models. |
+| `f0_up_key` | `int \| None` | `None` | HTTP, WS | Pitch shift in semitones for preset speaker voices. |
+| `temperature` | `float \| None` | `None` | HTTP, WS | Sampling temperature. When omitted, Rumik uses its API default. |
+| `top_p` | `float \| None` | `None` | HTTP, WS | Nucleus sampling value. When omitted, Rumik uses its API default. |
+| `top_k` | `int \| None` | `None` | HTTP, WS | Top-k sampling value. When omitted, Rumik uses its API default. |
+| `repetition_penalty` | `float \| None` | `None` | HTTP, WS | Penalty applied to repeated tokens. When omitted, Rumik uses its API default. |
+| `max_new_tokens` | `int \| None` | `None` | HTTP, WS | Maximum generated audio tokens. When omitted, Rumik uses its API default. |
 
 Runtime updates use Pipecat's `TTSUpdateSettingsFrame` with
 `RumikTTSSettings`.
@@ -124,7 +192,25 @@ tts = RumikTTSService(
     gateway_url=os.environ["RUMIK_GATEWAY_URL"],
     settings=RumikTTSService.Settings(
         model="muga",
-        speaker_id=0,
+    ),
+)
+```
+
+For expressive models, use Pipecat's inherited `voice` setting for preset
+speaker voices. The service sends it to Rumik as `speaker`.
+
+```python
+tts = RumikTTSService(
+    api_key=os.environ["RUMIK_API_KEY"],
+    gateway_url=os.environ["RUMIK_GATEWAY_URL"],
+    settings=RumikTTSService.Settings(
+        model="mulberry",
+        voice="speaker_1",
+        description=(
+            "warm expressive Indian woman with clear Hinglish diction, natural "
+            "pauses, gentle energy, and a friendly conversational delivery"
+        ),
+        f0_up_key=3,
     ),
 )
 ```
@@ -144,25 +230,35 @@ tts = RumikTTSService(
 ### HTTP Service
 
 ```python
+import asyncio
 import os
 
 import aiohttp
 
 from pipecat_rumik import RumikHttpTTSService
 
-async with aiohttp.ClientSession() as session:
-    tts = RumikHttpTTSService(
-        api_key=os.environ["RUMIK_API_KEY"],
-        gateway_url=os.environ["RUMIK_GATEWAY_URL"],
-        aiohttp_session=session,
-        settings=RumikHttpTTSService.Settings(
-            model="muga",
-            description="neutral",
-            temperature=0.6,
-            topk=40,
-            max_new_tokens=2048,
-        ),
-    )
+
+async def main():
+    async with aiohttp.ClientSession() as session:
+        tts = RumikHttpTTSService(
+            api_key=os.environ["RUMIK_API_KEY"],
+            gateway_url=os.environ["RUMIK_GATEWAY_URL"],
+            aiohttp_session=session,
+            settings=RumikHttpTTSService.Settings(
+                model="mulberry",
+                voice="speaker_2",
+                description="calm female narrator",
+                f0_up_key=0,
+                temperature=0.6,
+                top_p=0.95,
+                top_k=50,
+                repetition_penalty=1.2,
+                max_new_tokens=2048,
+            ),
+        )
+
+
+asyncio.run(main())
 ```
 
 The HTTP service uses the caller-owned `aiohttp.ClientSession`. Create and close
@@ -182,6 +278,11 @@ the session in your application code.
 - **Audio format**: Rumik currently emits 24 kHz, mono, signed 16-bit PCM. The
   services validate provider responses against this audio contract before
   emitting Pipecat audio frames.
+- **Voice selection**: Use `voice` for preset speaker voices. The service sends
+  this setting to Rumik as `speaker`.
+- **Model steering**: `muga` can be steered with tone tags in the input text.
+  Expressive models can use `description`, optional preset `voice`, and
+  `f0_up_key`.
 - **HTTP response handling**: The HTTP service validates the WAV response,
   removes the WAV container, and emits raw PCM frames.
 
@@ -203,12 +304,30 @@ async def on_connected(service):
 
 ## Examples
 
-The repository includes manual smoke tests:
+The repository includes two full Pipecat voice pipeline examples:
 
 ```bash
-env PYTHONPATH=src uv run python examples/smoke_rumik_http.py
-env PYTHONPATH=src uv run python examples/smoke_rumik_ws.py
-env PYTHONPATH=src uv run python examples/smoke_rumik_ws_suite.py
+uv run --extra examples examples/voice/voice-rumik-muga.py -t webrtc --host localhost --port 7860
+uv run --extra examples examples/voice/voice-rumik-mulberry.py -t webrtc --host localhost --port 7861
+```
+
+Open the Pipecat WebRTC client for the selected port and talk to the bot:
+
+- Muga: `http://localhost:7860/client/`
+- Mulberry: `http://localhost:7861/client/`
+
+The voice examples implement a simple, expressive Indian voice assistant for
+everyday questions, quick decisions, small plans, and short messages. The Muga
+example prompts the LLM to emit the required tone tags. The Mulberry example
+uses `speaker_1`, a warm expressive Indian woman voice description, and
+`f0_up_key=3` by default.
+
+The repository also includes lower-level provider smoke tests:
+
+```bash
+uv run python examples/smoke_rumik_http.py
+uv run python examples/smoke_rumik_ws.py
+uv run python examples/smoke_rumik_ws_suite.py
 ```
 
 The smoke tests require real Rumik credentials. Unit tests do not.
@@ -218,9 +337,9 @@ The smoke tests require real Rumik credentials. Unit tests do not.
 Offline checks:
 
 ```bash
-uv run --locked pytest -q
-uv run --locked ruff check src tests examples scripts
-uv run --locked python -m compileall -q src tests examples scripts
+uv run --extra dev pytest -q
+uv run --extra dev --extra examples ruff check src tests examples scripts
+uv run --extra dev --extra examples python -m compileall -q src tests examples scripts
 uv build
 uv run --with twine twine check dist/*
 ```

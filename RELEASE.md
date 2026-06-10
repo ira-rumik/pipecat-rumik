@@ -78,7 +78,7 @@ python3 -m venv /tmp/pipecat-rumik-testpypi
 /tmp/pipecat-rumik-testpypi/bin/python -m pip install \
   --index-url https://test.pypi.org/simple/ \
   --extra-index-url https://pypi.org/simple/ \
-  pipecat-rumik==0.1.1
+  pipecat-rumik==0.1.2
 /tmp/pipecat-rumik-testpypi/bin/python -c "from pipecat_rumik import RumikTTSService, RumikHttpTTSService, RumikTTSSettings; print(RumikTTSService.__name__, RumikHttpTTSService.__name__, RumikTTSSettings.__name__)"
 /tmp/pipecat-rumik-testpypi/bin/python -m pip check
 ```
@@ -112,7 +112,7 @@ Verify from a fresh environment:
 ```bash
 python3 -m venv /tmp/pipecat-rumik-pypi
 /tmp/pipecat-rumik-pypi/bin/python -m pip install --upgrade pip
-/tmp/pipecat-rumik-pypi/bin/python -m pip install pipecat-rumik==0.1.1
+/tmp/pipecat-rumik-pypi/bin/python -m pip install pipecat-rumik==0.1.2
 /tmp/pipecat-rumik-pypi/bin/python -c "from pipecat_rumik import RumikTTSService; print(RumikTTSService.__name__)"
 /tmp/pipecat-rumik-pypi/bin/python -m pip check
 ```
@@ -122,8 +122,8 @@ python3 -m venv /tmp/pipecat-rumik-pypi
 After the PyPI package is verified:
 
 ```bash
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
 If the release fails after uploading to PyPI, do not reuse the same version.

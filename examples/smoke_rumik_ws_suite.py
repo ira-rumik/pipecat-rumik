@@ -26,6 +26,11 @@ from smoke_rumik_ws import _load_dotenv, _require_env
 from pipecat_rumik import RumikTTSService, RumikTTSSettings
 
 
+def _optional_int_env(name: str) -> int | None:
+    value = os.getenv(name)
+    return int(value) if value else None
+
+
 @dataclass
 class RequestCapture:
     context_id: str
@@ -172,7 +177,9 @@ def _new_service() -> SuiteRumikTTSService:
         gateway_url=_require_env("RUMIK_GATEWAY_URL"),
         settings=RumikTTSSettings(
             model=os.getenv("RUMIK_MODEL", "muga"),
-            speaker_id=int(os.getenv("RUMIK_SPEAKER_ID", "0")),
+            voice=os.getenv("RUMIK_SPEAKER") or None,
+            description=os.getenv("RUMIK_DESCRIPTION") or None,
+            f0_up_key=_optional_int_env("RUMIK_F0_UP_KEY"),
         ),
     )
 

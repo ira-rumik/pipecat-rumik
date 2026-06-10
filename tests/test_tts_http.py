@@ -80,9 +80,13 @@ class RumikHttpTTSServiceTests(unittest.IsolatedAsyncioTestCase):
             aiohttp_session=session,
             settings=RumikHttpTTSService.Settings(
                 model="mulberry",
+                voice="speaker_2",
                 description="warm",
+                f0_up_key=-1,
                 temperature=0.7,
-                topk=32,
+                top_p=0.9,
+                top_k=32,
+                repetition_penalty=1.1,
                 max_new_tokens=1024,
             ),
         )
@@ -101,8 +105,12 @@ class RumikHttpTTSServiceTests(unittest.IsolatedAsyncioTestCase):
                 "text": "hello world",
                 "model": "mulberry",
                 "description": "warm",
+                "speaker": "speaker_2",
+                "f0_up_key": -1,
                 "temperature": 0.7,
-                "topk": 32,
+                "top_p": 0.9,
+                "top_k": 32,
+                "repetition_penalty": 1.1,
                 "max_new_tokens": 1024,
             },
         )
@@ -125,6 +133,8 @@ class RumikHttpTTSServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(frame.sample_rate, 24000)
         self.assertEqual(frame.num_channels, 1)
         self.assertEqual(frame.context_id, "ctx-1")
+        _, kwargs = session.calls[0]
+        self.assertEqual(kwargs["json"], {"text": "hello", "model": "muga"})
 
     async def test_unexpected_wav_sample_rate_yields_error_frame(self):
         session = _FakeClientSession(
@@ -165,9 +175,13 @@ class RumikHttpTTSServiceTests(unittest.IsolatedAsyncioTestCase):
             gateway_url="https://example.test",
             aiohttp_session=session,
             settings=RumikHttpTTSService.Settings(
+                voice=None,
                 description=None,
+                f0_up_key=None,
                 temperature=None,
-                topk=None,
+                top_p=None,
+                top_k=None,
+                repetition_penalty=None,
                 max_new_tokens=None,
             ),
         )
@@ -192,7 +206,7 @@ class RumikHttpTTSServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([len(frame.audio) for frame in frames], [50, 50, 50, 50])
 
     async def test_http_error_statuses_yield_error_frame(self):
-        for status in (401, 402, 429, 502):
+        for status in (400, 401, 402, 403, 422, 429, 502, 503):
             with self.subTest(status=status):
                 body = json.dumps({"error": "bad"}).encode("utf-8")
                 session = _FakeClientSession(

@@ -92,6 +92,11 @@ def _require_env(name: str) -> str:
     return value
 
 
+def _optional_int_env(name: str) -> int | None:
+    value = os.getenv(name)
+    return int(value) if value else None
+
+
 def _load_dotenv(path: Path):
     if not path.exists():
         return
@@ -129,7 +134,9 @@ async def main():
         gateway_url=gateway_url,
         settings=RumikTTSSettings(
             model=os.getenv("RUMIK_MODEL", "muga"),
-            speaker_id=int(os.getenv("RUMIK_SPEAKER_ID", "0")),
+            voice=os.getenv("RUMIK_SPEAKER") or None,
+            description=os.getenv("RUMIK_DESCRIPTION") or None,
+            f0_up_key=_optional_int_env("RUMIK_F0_UP_KEY"),
         ),
     )
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pipecat-rumik"
-version = "0.1.1"
+version = "0.1.3"
 description = "Rumik text-to-speech services for Pipecat"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -44,6 +44,10 @@ dev = [
     "pytest>=8",
     "ruff>=0.8",
 ]
+examples = [
+    "pipecat-ai[daily,deepgram,openai,runner,webrtc]>=1.0.0,<2",
+    "python-dotenv>=1.0.0,<2",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pipecat_rumik"]
@@ -51,6 +55,7 @@ packages = ["src/pipecat_rumik"]
 [tool.hatch.build.targets.sdist]
 include = [
     "/.env.example",
+    "/CHANGELOG.md",
     "/LICENSE",
     "/README.md",
     "/RELEASE.md",

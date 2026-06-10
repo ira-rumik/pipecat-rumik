@@ -20,13 +20,21 @@ Required:
 - `RUMIK_API_KEY`
 - `RUMIK_GATEWAY_URL`
 
+Required for full Pipecat voice pipeline examples:
+
+- `DEEPGRAM_API_KEY`
+- `OPENAI_API_KEY`
+
 Optional:
 
 - `RUMIK_MODEL`
-- `RUMIK_SPEAKER_ID`
+- `RUMIK_SPEAKER`
 - `RUMIK_DESCRIPTION`
+- `RUMIK_F0_UP_KEY`
 - `RUMIK_TEMPERATURE`
-- `RUMIK_TOPK`
+- `RUMIK_TOP_P`
+- `RUMIK_TOP_K`
+- `RUMIK_REPETITION_PENALTY`
 - `RUMIK_MAX_NEW_TOKENS`
 - `RUMIK_SMOKE_TIMEOUT`
 - `RUMIK_SUITE_CASES`
@@ -113,10 +121,16 @@ Expected result:
 
 ## Interactive Conversation Test
 
-Use a Pipecat voice app that accepts a custom TTS service, then configure it
-with `RumikTTSService` from this package.
+Use the included Pipecat voice examples:
 
-Manual test script:
+```bash
+uv run --extra examples examples/voice/voice-rumik-muga.py -t webrtc --host localhost --port 7860
+uv run --extra examples examples/voice/voice-rumik-mulberry.py -t webrtc --host localhost --port 7861
+```
+
+Open the local Pipecat WebRTC client for the selected port, then run this manual
+script:
+
 
 - short user turn: ask for a one-sentence answer
 - long user turn: ask for a multi-sentence story or explanation

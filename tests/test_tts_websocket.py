@@ -86,9 +86,14 @@ class RumikTTSServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(service._gateway_url, "https://example.test")
         self.assertEqual(service._init_sample_rate, 24000)
         self.assertEqual(service._settings.model, "muga")
-        self.assertEqual(service._settings.speaker_id, 0)
-        self.assertEqual(service._settings.description, "neutral")
-        self.assertEqual(service._settings.temperature, 0.6)
+        self.assertIsNone(service._settings.voice)
+        self.assertIsNone(service._settings.description)
+        self.assertIsNone(service._settings.f0_up_key)
+        self.assertIsNone(service._settings.temperature)
+        self.assertIsNone(service._settings.top_p)
+        self.assertIsNone(service._settings.top_k)
+        self.assertIsNone(service._settings.repetition_penalty)
+        self.assertIsNone(service._settings.max_new_tokens)
 
         aggregations = [
             aggregation async for aggregation in service._text_aggregator.aggregate("Hello. ")
@@ -165,18 +170,33 @@ class RumikTTSServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(service._websocket, websocket)
         self.assertEqual(ws.call_args.args[0], "ws://example.test/ws/tts?token=sess-token")
 
-    async def test_run_tts_sends_silk_text_payload_and_holds_request_lock(self):
+    async def test_run_tts_sends_text_payload_and_holds_request_lock(self):
         service = RumikTTSService(
             api_key="key",
             gateway_url="https://example.test",
-            settings=RumikTTSService.Settings(speaker_id=3),
+            settings=RumikTTSService.Settings(
+                model="mulberry",
+                voice="speaker_3",
+                description="calm narrator",
+                f0_up_key=2,
+            ),
         )
         service._websocket = _FakeWebSocket()
 
         frames = [frame async for frame in service.run_tts(" hello   world ", "ctx-1")]
 
         self.assertEqual(frames, [None])
-        self.assertEqual(service._websocket.sent, [{"text": "hello world", "speaker_id": 3}])
+        self.assertEqual(
+            service._websocket.sent,
+            [
+                {
+                    "text": "hello world",
+                    "description": "calm narrator",
+                    "speaker": "speaker_3",
+                    "f0_up_key": 2,
+                }
+            ],
+        )
         self.assertEqual(service._active_context_id, "ctx-1")
         self.assertTrue(service._synthesis_lock.locked())
 
@@ -186,6 +206,16 @@ class RumikTTSServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNone(service._active_context_id)
         self.assertFalse(service._synthesis_lock.locked())
+
+    async def test_run_tts_default_payload_sends_only_text(self):
+        service = RumikTTSService(api_key="key", gateway_url="https://example.test")
+        service._websocket = _FakeWebSocket()
+
+        frames = [frame async for frame in service.run_tts(" hello ", "ctx-1")]
+
+        self.assertEqual(frames, [None])
+        self.assertEqual(service._websocket.sent, [{"text": "hello"}])
+        service._clear_active_context()
 
     async def test_binary_audio_is_appended_to_active_context(self):
         service = RumikTTSService(api_key="key", gateway_url="https://example.test")
@@ -269,7 +299,8 @@ class RumikTTSServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_error_frame_appends_error_then_stop(self):
         service = RumikTTSService(api_key="key", gateway_url="https://example.test")
         service._active_context_id = "ctx-1"
-        service._websocket = _FakeWebSocket([json.dumps({"type": "error", "message": "bad"})])
+        websocket = _FakeWebSocket([json.dumps({"type": "error", "message": "bad"})])
+        service._websocket = websocket
         service.append_to_audio_context = AsyncMock()
         service.remove_audio_context = AsyncMock()
 
@@ -279,6 +310,9 @@ class RumikTTSServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(appended_frames[0], ErrorFrame)
         self.assertIsInstance(appended_frames[1], TTSStoppedFrame)
         service.remove_audio_context.assert_awaited_once_with("ctx-1")
+        self.assertEqual(websocket.sent, [{"type": "close"}])
+        self.assertTrue(websocket.closed)
+        self.assertIsNone(service._websocket)
 
     async def test_timeout_frame_disconnects_without_error(self):
         service = RumikTTSService(api_key="key", gateway_url="https://example.test")
