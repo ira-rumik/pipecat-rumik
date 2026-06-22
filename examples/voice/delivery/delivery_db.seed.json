@@ -1,0 +1,58 @@
+{
+  "customer": {
+    "name": "Rohan Mehta",
+    "address": "Flat twelve, Green Residency, Andheri West, Mumbai"
+  },
+  "orders": {
+    "ORD-2001": {
+      "item": "wireless earbuds",
+      "status": "out_for_delivery",
+      "eta": "2026-06-18",
+      "placed_on": "2026-06-15",
+      "courier": "Delhivery",
+      "note": "Out for delivery; the agent will call before arriving."
+    },
+    "ORD-2002": {
+      "item": "cotton kurta",
+      "status": "delivered",
+      "eta": "2026-06-17",
+      "placed_on": "2026-06-13",
+      "courier": "BlueDart",
+      "note": "Delivered and left with the building security guard."
+    },
+    "ORD-2003": {
+      "item": "bluetooth speaker",
+      "status": "packed",
+      "eta": "2026-06-21",
+      "placed_on": "2026-06-17",
+      "courier": "Ekart",
+      "note": "Packed at the warehouse, awaiting courier pickup."
+    },
+    "ORD-2004": {
+      "item": "running shoes",
+      "status": "shipped",
+      "eta": "2026-06-20",
+      "placed_on": "2026-06-16",
+      "courier": "Delhivery",
+      "note": "In transit, currently at the Bhiwandi sorting hub."
+    },
+    "ORD-2005": {
+      "item": "yoga mat",
+      "status": "delivery_failed",
+      "eta": "2026-06-17",
+      "placed_on": "2026-06-14",
+      "courier": "Shadowfax",
+      "failure_reason": "Customer was not available at the address",
+      "note": "First delivery attempt failed; one more attempt is scheduled."
+    },
+    "ORD-2006": {
+      "item": "steel water bottle",
+      "status": "delivered",
+      "eta": "2026-06-15",
+      "placed_on": "2026-06-11",
+      "courier": "BlueDart",
+      "note": "Delivered to the customer in person."
+    }
+  },
+  "tickets": []
+}

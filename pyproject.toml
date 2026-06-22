@@ -45,8 +45,9 @@ dev = [
     "ruff>=0.8",
 ]
 examples = [
-    "pipecat-ai[daily,deepgram,openai,runner,webrtc]>=1.0.0,<2",
+    "pipecat-ai[daily,deepgram,google,openai,runner,webrtc,websocket]>=1.0.0,<2",
     "python-dotenv>=1.0.0,<2",
+    "twilio>=9,<10",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -56,6 +57,7 @@ packages = ["src/pipecat_rumik"]
 include = [
     "/.env.example",
     "/CHANGELOG.md",
+    "/docs",
     "/LICENSE",
     "/README.md",
     "/RELEASE.md",

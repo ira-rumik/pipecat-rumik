@@ -409,8 +409,10 @@ class RumikTTSServiceTests(unittest.IsolatedAsyncioTestCase):
         service._stop_audio_context_task.assert_awaited_once_with()
         cleanup.assert_awaited_once_with()
 
-    async def test_interruption_restarts_socket_and_clears_active_context_lock(self):
+    async def test_interruption_sends_cancel_keeps_socket_and_holds_lock(self):
         service = RumikTTSService(api_key="key", gateway_url="https://example.test")
+        websocket = _FakeWebSocket()
+        service._websocket = websocket
         await service._synthesis_lock.acquire()
         service._active_context_id = "ctx-1"
         service._bot_speaking = True
@@ -419,47 +421,44 @@ class RumikTTSServiceTests(unittest.IsolatedAsyncioTestCase):
 
         await service.on_audio_context_interrupted("ctx-1")
 
-        service._disconnect.assert_awaited_once_with(clear_active_context=False)
-        service._connect.assert_awaited_once()
+        # Cancel sent on the warm socket; no disconnect/reconnect.
+        self.assertIn({"type": "cancel"}, websocket.sent)
+        self.assertFalse(websocket.closed)
+        service._disconnect.assert_not_awaited()
+        service._connect.assert_not_awaited()
+        # Active context dropped (orphaned audio gets discarded), bot stopped,
+        # but the lock is held until the "cancelled" frame arrives.
         self.assertIsNone(service._active_context_id)
-        self.assertFalse(service._synthesis_lock.locked())
         self.assertFalse(service._bot_speaking)
+        self.assertTrue(service._cancel_pending)
+        self.assertTrue(service._synthesis_lock.locked())
 
-    async def test_interruption_holds_lock_until_socket_restarts(self):
+    async def test_cancelled_frame_releases_lock(self):
+        service = RumikTTSService(api_key="key", gateway_url="https://example.test")
+        await service._synthesis_lock.acquire()
+        service._active_context_id = None  # cleared during the interruption
+        service._cancel_pending = True
+        service._websocket = _FakeWebSocket(
+            [json.dumps({"type": "cancelled", "reason": "cancel", "request_id": "r1"})]
+        )
+
+        await service._receive_messages()
+
+        self.assertFalse(service._cancel_pending)
+        self.assertFalse(service._synthesis_lock.locked())
+
+    async def test_interruption_without_socket_clears_locally(self):
         service = RumikTTSService(api_key="key", gateway_url="https://example.test")
         await service._synthesis_lock.acquire()
         service._active_context_id = "ctx-1"
-        lock_states = []
-
-        async def disconnect(*, clear_active_context=True):
-            lock_states.append(("disconnect", service._synthesis_lock.locked()))
-
-        async def connect():
-            lock_states.append(("connect", service._synthesis_lock.locked()))
-
-        service._disconnect = disconnect
-        service._connect = connect
+        service._websocket = None  # nothing to cancel on
 
         await service.on_audio_context_interrupted("ctx-1")
 
-        self.assertEqual(lock_states, [("disconnect", True), ("connect", True)])
+        # No socket to cancel on: clear locally so the next request is not blocked.
+        self.assertIsNone(service._active_context_id)
+        self.assertFalse(service._cancel_pending)
         self.assertFalse(service._synthesis_lock.locked())
-
-    async def test_stale_done_during_interruption_restart_does_not_release_lock(self):
-        service = RumikTTSService(api_key="key", gateway_url="https://example.test")
-        await service._synthesis_lock.acquire()
-        service._active_context_id = "ctx-1"
-        service._interruption_restart_in_progress = True
-        service.append_to_audio_context = AsyncMock()
-        service.remove_audio_context = AsyncMock()
-
-        await service._finish_active_context()
-
-        service.append_to_audio_context.assert_not_awaited()
-        service.remove_audio_context.assert_not_awaited()
-        self.assertTrue(service._synthesis_lock.locked())
-        service._interruption_restart_in_progress = False
-        service._clear_active_context()
 
 
 if __name__ == "__main__":

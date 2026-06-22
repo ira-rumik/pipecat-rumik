@@ -10,3 +10,6 @@ build/
 dist/
 *.egg-info/
 *.wav
+
+# Working copy of the delivery example DB (generated from the committed seed)
+examples/voice/delivery/delivery_db.json

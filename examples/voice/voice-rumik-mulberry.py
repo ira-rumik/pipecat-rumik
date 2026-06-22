@@ -107,14 +107,16 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments):
         ),
     )
 
-    llm = OpenAILLMService(
-        api_key=os.environ["OPENAI_API_KEY"],
-        settings=OpenAILLMService.Settings(
-            system_instruction=MULBERRY_SYSTEM_INSTRUCTION,
-        ),
-    )
+    llm = OpenAILLMService(api_key=os.environ["OPENAI_API_KEY"])
 
-    context = LLMContext()
+    context = LLMContext(
+        [
+            {
+                "role": "developer",
+                "content": MULBERRY_SYSTEM_INSTRUCTION,
+            }
+        ]
+    )
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
         context,
         user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer()),
@@ -144,7 +146,7 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments):
     @transport.event_handler("on_client_connected")
     async def on_client_connected(transport, client):
         logger.info("Client connected")
-        context.add_message({"role": "developer", "content": INITIAL_USER_PROMPT})
+        context.add_message({"role": "user", "content": INITIAL_USER_PROMPT})
         await worker.queue_frames([LLMRunFrame()])
 
     @transport.event_handler("on_client_disconnected")

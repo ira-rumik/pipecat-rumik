@@ -19,6 +19,15 @@ and standard service connection events.
 from pipecat_rumik import RumikHttpTTSService, RumikTTSService, RumikTTSSettings
 ```
 
+## Coding Agent Skill
+
+This repository includes a compact coding-agent skill for integrating Rumik TTS:
+[docs/skills/SKILL.md](https://github.com/ira-rumik/pipecat-rumik/blob/main/docs/skills/SKILL.md).
+
+Use it when asking an AI coding agent to add Rumik TTS to a Pipecat or Python
+voice-agent project. It includes service selection, prompt rules, testing
+commands, and references for Pipecat integration.
+
 ## Compatibility and Maintenance
 
 This package is maintained by Rumik AI. The current implementation is tested
@@ -103,6 +112,7 @@ Optional environment variables used by the smoke-test examples:
 
 ```bash
 export RUMIK_MODEL=muga
+export RUMIK_DELIVERY_MODEL=muga
 export RUMIK_SPEAKER=
 export RUMIK_DESCRIPTION=
 export RUMIK_F0_UP_KEY=
@@ -115,7 +125,8 @@ export RUMIK_MAX_NEW_TOKENS=
 
 Leave optional values empty to use Rumik's API defaults. Set `RUMIK_MODEL=mulberry`
 with `RUMIK_SPEAKER`, `RUMIK_DESCRIPTION`, or `RUMIK_F0_UP_KEY` when testing
-expressive voices.
+expressive voices. `RUMIK_DELIVERY_MODEL` is used only by the delivery-support
+example and accepts `muga` or `mulberry`.
 
 ## Service Selection
 
@@ -272,9 +283,9 @@ the session in your application code.
 - **Request lifecycle**: The WebSocket service keeps one active synthesis
   request per connection so audio chunks are routed deterministically to the
   active Pipecat audio context.
-- **Interruption handling**: On interruption, the WebSocket service closes the
-  active socket and opens a fresh session before accepting the next synthesis
-  request.
+- **Interruption handling**: On interruption, the WebSocket service sends
+  `{"type":"cancel"}` on the warm socket, drops orphaned audio, and waits for
+  `cancelled` or `done` before accepting the next synthesis request.
 - **Audio format**: Rumik currently emits 24 kHz, mono, signed 16-bit PCM. The
   services validate provider responses against this audio contract before
   emitting Pipecat audio frames.
@@ -304,23 +315,30 @@ async def on_connected(service):
 
 ## Examples
 
-The repository includes two full Pipecat voice pipeline examples:
+The repository includes full Pipecat voice pipeline examples:
 
 ```bash
 uv run --extra examples examples/voice/voice-rumik-muga.py -t webrtc --host localhost --port 7860
 uv run --extra examples examples/voice/voice-rumik-mulberry.py -t webrtc --host localhost --port 7861
+uv run --extra examples examples/voice/delivery/delivery-agent.py -t webrtc --host localhost --port 7860
+RUMIK_DELIVERY_MODEL=mulberry uv run --extra examples examples/voice/delivery/delivery-agent.py -t webrtc --host localhost --port 7861
 ```
 
 Open the Pipecat WebRTC client for the selected port and talk to the bot:
 
 - Muga: `http://localhost:7860/client/`
 - Mulberry: `http://localhost:7861/client/`
+- Delivery support: `http://localhost:7860` or `http://localhost:7861`
 
 The voice examples implement a simple, expressive Indian voice assistant for
 everyday questions, quick decisions, small plans, and short messages. The Muga
 example prompts the LLM to emit the required tone tags. The Mulberry example
 uses `speaker_1`, a warm expressive Indian woman voice description, and
 `f0_up_key=3` by default.
+
+The delivery-support example defaults to Muga for tone-tagged empathy. Setting
+`RUMIK_DELIVERY_MODEL=mulberry` runs the same order-support flow with Mulberry
+voice settings and removes tone-tag instructions from the LLM prompt.
 
 The repository also includes lower-level provider smoke tests:
 

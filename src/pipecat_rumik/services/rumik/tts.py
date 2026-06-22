@@ -209,7 +209,11 @@ class RumikTTSService(InterruptibleTTSService):
         self._receive_task: asyncio.Task | None = None
         self._active_context_id: str | None = None
         self._synthesis_lock = asyncio.Lock()
-        self._interruption_restart_in_progress = False
+        # Set between sending a {"type": "cancel"} and receiving the matching
+        # {"type": "cancelled"} (or a racing "done"). While true, the synthesis
+        # lock is held so the next request cannot start until the old generation
+        # has fully stopped on the server.
+        self._cancel_pending = False
 
         if full_response_aggregation:
             self._text_aggregator = _FullResponseTextAggregator()
@@ -349,26 +353,43 @@ class RumikTTSService(InterruptibleTTSService):
         await super()._report_error(error)
 
     async def on_audio_context_interrupted(self, context_id: str):
-        """Stop any in-flight Rumik request when Pipecat interrupts playback.
+        """Cancel the in-flight Rumik generation when Pipecat interrupts playback.
 
-        Rumik currently does not echo a per-message context ID on WebSocket
-        audio chunks. If we let the interrupted request keep streaming, stale
-        chunks can be attached to the next Pipecat context. Hold the synthesis
-        lock while the socket is restarted so the next request waits for a fresh
-        connection.
+        The sidecar supports barge-in/cancel on the open socket, so instead of
+        tearing down and reopening the connection we send a ``{"type": "cancel"}``
+        control frame on the warm socket. Rumik audio chunks carry no per-message
+        context ID, so we:
+
+        - clear the active context, so any orphaned audio still in flight (the
+          server performs a Level-1 stop, ~0.2s) is dropped by the receive loop;
+        - keep the synthesis lock held until the server confirms with a
+          ``{"type": "cancelled"}`` frame (or a racing ``done``), so the next
+          request cannot start — and attach audio — until the old generation has
+          fully stopped. The receive loop releases the lock on that frame.
+
+        If the cancel cannot be sent (socket gone), we clear locally so the next
+        request does not deadlock waiting on the lock.
         """
 
         request_in_flight = context_id == self._active_context_id or self._synthesis_lock.locked()
         if request_in_flight:
-            self._interruption_restart_in_progress = True
             self._active_context_id = None
+            cancel_sent = False
             try:
-                await self._disconnect(clear_active_context=False)
-                await self._connect()
-            finally:
-                self._interruption_restart_in_progress = False
+                if self._websocket and self._websocket.state is State.OPEN:
+                    await self._websocket.send(json.dumps({"type": "cancel"}))
+                    cancel_sent = True
+            except Exception as e:
+                logger.debug(f"{self}: unable to send Rumik cancel: {e}")
+            if cancel_sent:
+                # Hold the lock until the server confirms with "cancelled" (or a
+                # racing "done"); the receive loop releases it then.
+                self._cancel_pending = True
+            else:
+                # No live socket to cancel on: clear locally so the next request
+                # does not deadlock waiting on the lock.
                 self._clear_active_context()
-                self._bot_speaking = False
+            self._bot_speaking = False
         await super().on_audio_context_interrupted(context_id)
 
     async def _receive_messages(self):
@@ -409,6 +430,15 @@ class RumikTTSService(InterruptibleTTSService):
                         f"{self}: Rumik done audio={audio_duration_log} rtf={rtf_log}"
                     )
                     await self._finish_active_context()
+                elif message_type == "cancelled":
+                    logger.debug(
+                        f"{self}: Rumik cancelled reason={data.get('reason')} "
+                        f"request_id={data.get('request_id')}"
+                    )
+                    # Barrier release: the old generation has fully stopped on the
+                    # server, so no more of its audio can arrive. Free the lock so
+                    # the next request may proceed on the same warm socket.
+                    await self._finish_active_context()
                 elif message_type == "timeout":
                     logger.debug(f"{self}: Rumik idle timeout: {data.get('message')}")
                     self._disconnecting = True
@@ -433,8 +463,7 @@ class RumikTTSService(InterruptibleTTSService):
                 )
 
     async def _finish_active_context(self, *, error_msg: str | None = None):
-        if self._interruption_restart_in_progress:
-            return
+        self._cancel_pending = False
 
         context_id = self._active_context_id
         if not context_id:
