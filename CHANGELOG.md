@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed `ImportError` on pipecat-ai 1.8 and newer, which renamed
+  `pipecat.services.settings._NotGiven` to `NotGiven`. The settings module now
+  imports whichever name the installed pipecat provides.
+
 ## 0.1.3
 
 - Updated Muga and Mulberry voice pipeline examples with simple, expressive
