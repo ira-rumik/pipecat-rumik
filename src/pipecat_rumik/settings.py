@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from pipecat.services.settings import NOT_GIVEN, TTSSettings, _NotGiven
+from pipecat.services.settings import NOT_GIVEN, TTSSettings
+
+try:
+    from pipecat.services.settings import NotGiven as _NotGiven  # pipecat >= 1.8
+except ImportError:  # pipecat < 1.8 only exposed the private name
+    from pipecat.services.settings import _NotGiven
 
 
 @dataclass
