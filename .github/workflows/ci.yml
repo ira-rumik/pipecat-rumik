@@ -49,6 +49,34 @@ jobs:
       - name: Compile Python files
         run: uv run --locked python -m compileall -q src tests examples scripts
 
+  pipecat-newest:
+    name: Newest Pipecat
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Upgrade to the newest supported Pipecat
+        run: uv pip install --upgrade "pipecat-ai<2"
+
+      - name: Run unit tests
+        run: uv run --no-sync pytest -q
+
   package:
     name: Package build
     runs-on: ubuntu-latest
